@@ -2,7 +2,9 @@ package option
 
 import (
 	"fmt"
+	"reflect"
 
+	"github.com/sagernet/sing-box/schema"
 	"github.com/sagernet/sing/common/json"
 )
 
@@ -94,4 +96,15 @@ func (v NebulaRouteVia) MarshalJSON() ([]byte, error) {
 		return json.Marshal(v.Gateways[0].Gateway)
 	}
 	return json.Marshal(v.Gateways)
+}
+
+// DescribeSchema describes via's two forms for the JSON schema generator, which
+// cannot see through a custom UnmarshalJSON by itself.
+func (v NebulaRouteVia) DescribeSchema(builder schema.Builder) (*schema.Node, error) {
+	gateway := schema.StrictObject()
+	err := builder.FlattenStruct(gateway, reflect.TypeFor[NebulaRouteGateway]())
+	if err != nil {
+		return nil, err
+	}
+	return schema.AnyOf(schema.StringNode(), &schema.Node{Type: "array", Items: gateway}), nil
 }

@@ -1,12 +1,43 @@
 package option
 
 import (
+	"context"
+	"reflect"
 	"testing"
 
+	"github.com/sagernet/sing-box/schema"
 	"github.com/sagernet/sing/common/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNebulaRouteViaSchema(t *testing.T) {
+	content, err := schema.Generate(context.Background(), reflect.TypeFor[struct {
+		Via NebulaRouteVia `json:"via"`
+	}]())
+	require.NoError(t, err)
+
+	var root struct {
+		Properties struct {
+			Via struct {
+				AnyOf []struct {
+					Type  string `json:"type"`
+					Items *struct {
+						Type       string         `json:"type"`
+						Properties map[string]any `json:"properties"`
+					} `json:"items"`
+				} `json:"anyOf"`
+			} `json:"via"`
+		} `json:"properties"`
+	}
+	require.NoError(t, json.Unmarshal(content, &root))
+	require.Len(t, root.Properties.Via.AnyOf, 2)
+	assert.Equal(t, "string", root.Properties.Via.AnyOf[0].Type)
+	list := root.Properties.Via.AnyOf[1]
+	assert.Equal(t, "array", list.Type)
+	require.NotNil(t, list.Items)
+	assert.Equal(t, map[string]any{"gateway": map[string]any{"type": "string"}, "weight": map[string]any{"type": "integer"}}, list.Items.Properties)
+}
 
 func decodeVia(t *testing.T, raw string) (NebulaRouteVia, error) {
 	t.Helper()
