@@ -19,6 +19,7 @@ service StartedService {
   rpc SetClashMode(ClashMode) returns(google.protobuf.Empty) {}
 
   rpc URLTest(URLTestRequest) returns(google.protobuf.Empty) {}
+  rpc URLTestStop(URLTestStopRequest) returns(google.protobuf.Empty) {}
   rpc SelectOutbound(SelectOutboundRequest) returns (google.protobuf.Empty) {}
   rpc SetGroupExpand(SetGroupExpandRequest) returns (google.protobuf.Empty) {}
 
@@ -128,9 +129,15 @@ message GroupItem {
   string type = 2;
   int64 urlTestTime = 3;
   int32 urlTestDelay = 4;
+  // Set for cloudflare-best outbounds only.
+  CloudflareBestStatus cloudflareBest = 5;
 }
 
 message URLTestRequest {
+  string outboundTag = 1;
+}
+
+message URLTestStopRequest {
   string outboundTag = 1;
 }
 
@@ -233,6 +240,33 @@ message StartedAt {
 
 message OutboundList {
   repeated GroupItem outbounds = 1;
+}
+
+message CloudflareBestStatus {
+  bool testing = 1;
+  CloudflareBestSelection selection = 2;
+  int64 roundStartedAt = 3;
+  bool autoRefresh = 4;
+  string error = 5;
+  // Where the round in flight is; unset outside a round.
+  CloudflareBestProgress progress = 6;
+}
+
+message CloudflareBestSelection {
+  string bestIP = 1;
+  int32 delayMs = 2;
+  double speedMBps = 3;
+  string colo = 4;
+  int64 selectedAt = 5;
+}
+
+message CloudflareBestProgress {
+  // "latency" or "download".
+  string stage = 1;
+  int32 completed = 2;
+  int32 total = 3;
+  // The download batch, from 1; the latency stage reports 1.
+  int32 attempt = 4;
 }
 
 message NetworkQualityTestRequest {

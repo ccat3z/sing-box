@@ -608,6 +608,20 @@ func (c *CommandClient) URLTest(outboundTag string) error {
 	return nil
 }
 
+// URLTestStop cancels the speed test round in flight for a cloudflare-best
+// outbound. What was selected before stays selected.
+func (c *CommandClient) URLTestStop(outboundTag string) error {
+	_, err := callWithResult(c, func(ctx context.Context, client daemon.StartedServiceClient) (*emptypb.Empty, error) {
+		return client.URLTestStop(ctx, &daemon.URLTestStopRequest{
+			OutboundTag: outboundTag,
+		})
+	})
+	if err != nil {
+		return E.Cause(err, "url test stop")
+	}
+	return nil
+}
+
 func (c *CommandClient) SetClashMode(newMode string) error {
 	_, err := callWithResult(c, func(ctx context.Context, client daemon.StartedServiceClient) (*emptypb.Empty, error) {
 		return client.SetClashMode(ctx, &daemon.ClashMode{

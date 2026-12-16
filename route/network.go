@@ -53,6 +53,7 @@ type NetworkManager struct {
 	endpoint                adapter.EndpointManager
 	inbound                 adapter.InboundManager
 	outbound                adapter.OutboundManager
+	serviceManager          adapter.ServiceManager
 	needWIFIState           bool
 	wifiMonitor             settings.WIFIMonitor
 	wifiState               adapter.WIFIState
@@ -110,6 +111,7 @@ func NewNetworkManager(ctx context.Context, logger logger.ContextLogger, options
 		endpoint:          service.FromContext[adapter.EndpointManager](ctx),
 		inbound:           service.FromContext[adapter.InboundManager](ctx),
 		outbound:          service.FromContext[adapter.OutboundManager](ctx),
+		serviceManager:    service.FromContext[adapter.ServiceManager](ctx),
 		needWIFIState:     hasRule(options.Rules, isWIFIRule) || hasDNSRule(dnsOptions.Rules, isWIFIDNSRule),
 	}
 	if options.DefaultNetworkStrategy != nil {
@@ -513,6 +515,17 @@ func (r *NetworkManager) ResetNetwork(ctx context.Context) {
 		listener, isListener := outbound.(adapter.InterfaceUpdateListener)
 		if isListener {
 			listener.InterfaceUpdated(ctx)
+		}
+	}
+
+	// Services that keep their own connections to the network, like the
+	// cloudflare-best speed test probes.
+	if r.serviceManager != nil {
+		for _, service := range r.serviceManager.Services() {
+			listener, isListener := service.(adapter.InterfaceUpdateListener)
+			if isListener {
+				listener.InterfaceUpdated(ctx)
+			}
 		}
 	}
 

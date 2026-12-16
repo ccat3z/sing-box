@@ -32,6 +32,7 @@ const (
 	TypeTailscale          = "tailscale"
 	TypeNebula             = "nebula"
 	TypeCloudflared        = "cloudflared"
+	TypeCloudflareBest     = "cloudflare-best"
 	TypeDERP               = "derp"
 	TypeResolved           = "resolved"
 	TypeSSMAPI             = "ssm-api"
@@ -115,6 +116,8 @@ func ProxyDisplayName(proxyType string) string {
 		return "Cloudflared"
 	case TypeNebula:
 		return "Nebula"
+	case TypeCloudflareBest:
+		return "Cloudflare Best"
 	case TypeSelector:
 		return "Selector"
 	case TypeURLTest:

@@ -203,9 +203,11 @@ nav:
           - DNS: configuration/outbound/dns.md
           - Selector: configuration/outbound/selector.md
           - URLTest: configuration/outbound/urltest.md
+          - Cloudflare Best: configuration/outbound/cloudflare-best.md
       - Service:
           - configuration/service/index.md
           - sing-box API: configuration/service/api.md
+          - Cloudflare Best: configuration/service/cloudflare-best.md
           - DERP: configuration/service/derp.md
           - Resolved: configuration/service/resolved.md
           - SSM API: configuration/service/ssm-api.md

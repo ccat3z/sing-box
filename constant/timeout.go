@@ -20,6 +20,10 @@ const (
 	TLSFragmentFallbackDelay   = 500 * time.Millisecond
 )
 
+// DefaultCloudflareBestInterval is the interval between two speed test rounds
+// of the cloudflare-best outbound.
+const DefaultCloudflareBestInterval = time.Hour
+
 var PortProtocols = map[uint16]string{
 	53:   ProtocolDNS,
 	123:  ProtocolNTP,

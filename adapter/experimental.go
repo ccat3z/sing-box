@@ -35,6 +35,8 @@ type CacheFile interface {
 	StoreDNS() bool
 	DNSCacheStore
 
+	CloudflareBestStore
+
 	SetDisableExpire(disableExpire bool)
 	SetOptimisticTimeout(timeout time.Duration)
 

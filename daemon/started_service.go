@@ -716,6 +716,12 @@ func (s *StartedService) URLTest(ctx context.Context, request *URLTestRequest) (
 	if !isLoaded {
 		return nil, status.Error(codes.NotFound, "outbound not found: "+outboundTag)
 	}
+	if controller, isController := outbound.(adapter.CloudflareBestController); isController {
+		// Never blocks: the round runs in the background and its result comes
+		// through SubscribeOutbounds.
+		controller.Refresh()
+		return &emptypb.Empty{}, nil
+	}
 	historyStorage := boxService.urlTestHistoryStorage
 	urlTest, isURLTest := outbound.(*group.URLTest)
 	outboundGroup, isOutboundGroup := outbound.(adapter.OutboundGroup)
@@ -743,6 +749,28 @@ func (s *StartedService) URLTest(ctx context.Context, request *URLTestRequest) (
 	return &emptypb.Empty{}, nil
 }
 
+func (s *StartedService) URLTestStop(ctx context.Context, request *URLTestStopRequest) (*emptypb.Empty, error) {
+	s.serviceAccess.RLock()
+	if s.serviceStatus.Status != ServiceStatus_STARTED {
+		s.serviceAccess.RUnlock()
+		return nil, os.ErrInvalid
+	}
+	boxService := s.instance
+	s.serviceAccess.RUnlock()
+	outboundTag := request.OutboundTag
+	outbound, isLoaded := boxService.outboundManager.Outbound(outboundTag)
+	if !isLoaded {
+		return nil, status.Error(codes.NotFound, "outbound not found: "+outboundTag)
+	}
+	if controller, isController := outbound.(adapter.CloudflareBestController); isController {
+		// Never blocks: the round is cancelled in the background, what was
+		// selected stays, and the end of the round comes through
+		// SubscribeOutbounds.
+		controller.Stop()
+		return &emptypb.Empty{}, nil
+	}
+	return nil, status.Error(codes.InvalidArgument, "not a cloudflare-best outbound: "+outboundTag)
+}
 func (s *StartedService) SelectOutbound(ctx context.Context, request *SelectOutboundRequest) (*emptypb.Empty, error) {
 	s.serviceAccess.RLock()
 	boxService := s.instance
@@ -1169,7 +1197,16 @@ func (s *StartedService) SubscribeOutbounds(_ *emptypb.Empty, server grpc.Server
 					Tag:  ob.Tag(),
 					Type: ob.Type(),
 				}
-				if history := historyStorage.LoadURLTestHistory(group.RealTag(boxService.outboundManager, ob)); history != nil {
+				if controller, isController := ob.(adapter.CloudflareBestController); isController {
+					// One shared speed test: its result is also the delay shown
+					// for the outbound, there is no URL test history of its own.
+					status := controller.Status()
+					item.CloudflareBest = cloudflareBestStatusToProto(status)
+					if status.Selection != nil {
+						item.UrlTestTime = status.Selection.Time.Unix()
+						item.UrlTestDelay = int32(min(status.Selection.Delay.Milliseconds(), 0xFFFF))
+					}
+				} else if history := historyStorage.LoadURLTestHistory(group.RealTag(boxService.outboundManager, ob)); history != nil {
 					item.UrlTestTime = history.Time.Unix()
 					item.UrlTestDelay = int32(history.Delay)
 				}

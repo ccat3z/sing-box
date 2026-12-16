@@ -25,6 +25,7 @@ icon: material/new-box
 |-------------------|---------------------------------------|
 | `api`             | [sing-box API](./api)                 |
 | `ccm`             | [CCM](./ccm)                          |
+| `cloudflare-best` | [Cloudflare 优选](./cloudflare-best)  |
 | `derp`            | [DERP](./derp)                        |
 | `hysteria-realm`  | [Hysteria Realm](./hysteria-realm)    |
 | `ocm`             | [OCM](./ocm)                          |

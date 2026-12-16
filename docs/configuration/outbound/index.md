@@ -38,6 +38,7 @@
 | `dns`          | [DNS](./dns/)                   |
 | `selector`     | [Selector](./selector/)         |
 | `urltest`      | [URLTest](./urltest/)           |
+| `cloudflare-best` | [Cloudflare Best](./cloudflare-best/) |
 | `naive`        | [NaiveProxy](./naive/)          |
 
 #### tag

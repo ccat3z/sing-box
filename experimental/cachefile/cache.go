@@ -26,6 +26,9 @@ var (
 	bucketMode     = []byte("clash_mode")
 	bucketRuleSet  = []byte("rule_set")
 
+	// One entry: the cloudflare-best service's best IP.
+	bucketCloudflareBest = []byte("cloudflare_best")
+
 	bucketNameList = []string{
 		string(bucketSelected),
 		string(bucketExpand),
@@ -33,6 +36,7 @@ var (
 		string(bucketRuleSet),
 		string(bucketRDRC),
 		string(bucketDNSCache),
+		string(bucketCloudflareBest),
 	}
 
 	cacheIDDefault = []byte("default")

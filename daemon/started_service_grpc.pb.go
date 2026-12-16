@@ -26,6 +26,7 @@ const (
 	StartedService_SubscribeClashMode_FullMethodName             = "/daemon.StartedService/SubscribeClashMode"
 	StartedService_SetClashMode_FullMethodName                   = "/daemon.StartedService/SetClashMode"
 	StartedService_URLTest_FullMethodName                        = "/daemon.StartedService/URLTest"
+	StartedService_URLTestStop_FullMethodName                    = "/daemon.StartedService/URLTestStop"
 	StartedService_SelectOutbound_FullMethodName                 = "/daemon.StartedService/SelectOutbound"
 	StartedService_SetGroupExpand_FullMethodName                 = "/daemon.StartedService/SetGroupExpand"
 	StartedService_SubscribeConnections_FullMethodName           = "/daemon.StartedService/SubscribeConnections"
@@ -74,6 +75,7 @@ type StartedServiceClient interface {
 	SubscribeClashMode(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ClashMode], error)
 	SetClashMode(ctx context.Context, in *ClashMode, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	URLTest(ctx context.Context, in *URLTestRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	URLTestStop(ctx context.Context, in *URLTestStopRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SelectOutbound(ctx context.Context, in *SelectOutboundRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SetGroupExpand(ctx context.Context, in *SetGroupExpandRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SubscribeConnections(ctx context.Context, in *SubscribeConnectionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectionEvents], error)
@@ -264,6 +266,16 @@ func (c *startedServiceClient) URLTest(ctx context.Context, in *URLTestRequest, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, StartedService_URLTest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *startedServiceClient) URLTestStop(ctx context.Context, in *URLTestStopRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, StartedService_URLTestStop_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -712,6 +724,7 @@ type StartedServiceServer interface {
 	SubscribeClashMode(*emptypb.Empty, grpc.ServerStreamingServer[ClashMode]) error
 	SetClashMode(context.Context, *ClashMode) (*emptypb.Empty, error)
 	URLTest(context.Context, *URLTestRequest) (*emptypb.Empty, error)
+	URLTestStop(context.Context, *URLTestStopRequest) (*emptypb.Empty, error)
 	SelectOutbound(context.Context, *SelectOutboundRequest) (*emptypb.Empty, error)
 	SetGroupExpand(context.Context, *SetGroupExpandRequest) (*emptypb.Empty, error)
 	SubscribeConnections(*SubscribeConnectionsRequest, grpc.ServerStreamingServer[ConnectionEvents]) error
@@ -795,6 +808,10 @@ func (UnimplementedStartedServiceServer) SetClashMode(context.Context, *ClashMod
 
 func (UnimplementedStartedServiceServer) URLTest(context.Context, *URLTestRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method URLTest not implemented")
+}
+
+func (UnimplementedStartedServiceServer) URLTestStop(context.Context, *URLTestStopRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method URLTestStop not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SelectOutbound(context.Context, *SelectOutboundRequest) (*emptypb.Empty, error) {
@@ -1100,6 +1117,24 @@ func _StartedService_URLTest_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(StartedServiceServer).URLTest(ctx, req.(*URLTestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StartedService_URLTestStop_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(URLTestStopRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).URLTestStop(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_URLTestStop_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).URLTestStop(ctx, req.(*URLTestStopRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1575,6 +1610,10 @@ var StartedService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "URLTest",
 			Handler:    _StartedService_URLTest_Handler,
+		},
+		{
+			MethodName: "URLTestStop",
+			Handler:    _StartedService_URLTestStop_Handler,
 		},
 		{
 			MethodName: "SelectOutbound",

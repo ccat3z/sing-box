@@ -66,6 +66,40 @@ type OutboundGroupItem struct {
 	Type         string
 	URLTestTime  int64
 	URLTestDelay int32
+	// CloudflareBest is set for cloudflare-best outbounds only.
+	CloudflareBest *CloudflareBestStatus
+}
+
+// CloudflareBestStatus is the state of a cloudflare-best outbound: whether a
+// speed test is running, and the best IP of the last finished one, if any.
+// Progress is where the running one is; nil when none is running.
+type CloudflareBestStatus struct {
+	Testing        bool
+	Selection      *CloudflareBestSelection
+	RoundStartedAt int64
+	AutoRefresh    bool
+	Error          string
+	Progress       *CloudflareBestProgress
+}
+
+// CloudflareBestProgress is one stage of a running speed test: Completed of
+// Total items. Stage is "latency" or "download"; Attempt is the download batch,
+// from 1 (the latency stage reports 1).
+type CloudflareBestProgress struct {
+	Stage     string
+	Completed int32
+	Total     int32
+	Attempt   int32
+}
+
+// CloudflareBestSelection is the best IP of a cloudflare-best speed test round.
+// Times are Unix seconds, delays milliseconds, speeds MB/s (1024x1024 bytes).
+type CloudflareBestSelection struct {
+	BestIP     string
+	DelayMs    int32
+	SpeedMBps  float64
+	Colo       string
+	SelectedAt int64
 }
 
 type OutboundGroupItemIterator interface {
@@ -362,12 +396,38 @@ func outboundGroupItemListFromGRPC(list *daemon.OutboundList) OutboundGroupItemI
 	}
 	var items []*OutboundGroupItem
 	for _, ob := range list.Outbounds {
-		items = append(items, &OutboundGroupItem{
+		item := &OutboundGroupItem{
 			Tag:          ob.Tag,
 			Type:         ob.Type,
 			URLTestTime:  ob.UrlTestTime,
 			URLTestDelay: ob.UrlTestDelay,
-		})
+		}
+		if status := ob.CloudflareBest; status != nil {
+			item.CloudflareBest = &CloudflareBestStatus{
+				Testing:        status.Testing,
+				RoundStartedAt: status.RoundStartedAt,
+				AutoRefresh:    status.AutoRefresh,
+				Error:          status.Error,
+			}
+			if progress := status.Progress; progress != nil {
+				item.CloudflareBest.Progress = &CloudflareBestProgress{
+					Stage:     progress.Stage,
+					Completed: progress.Completed,
+					Total:     progress.Total,
+					Attempt:   progress.Attempt,
+				}
+			}
+			if selection := status.Selection; selection != nil {
+				item.CloudflareBest.Selection = &CloudflareBestSelection{
+					BestIP:     selection.BestIP,
+					DelayMs:    selection.DelayMs,
+					SpeedMBps:  selection.SpeedMBps,
+					Colo:       selection.Colo,
+					SelectedAt: selection.SelectedAt,
+				}
+			}
+		}
+		items = append(items, item)
 	}
 	return newIterator(items)
 }
