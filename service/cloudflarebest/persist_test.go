@@ -16,11 +16,10 @@ import (
 
 // fakeStore is the tester's narrow store interface with a map behind it.
 type fakeStore struct {
-	access  sync.Mutex
-	saved   map[string]*adapter.CloudflareBestSelection
-	loads   int
-	stores  int
-	deletes int
+	access sync.Mutex
+	saved  map[string]*adapter.CloudflareBestSelection
+	loads  int
+	stores int
 }
 
 func newFakeStore(selections ...*adapter.CloudflareBestSelection) *fakeStore {
@@ -46,14 +45,6 @@ func (s *fakeStore) StoreCloudflareBest(tag string, selection *adapter.Cloudflar
 	return nil
 }
 
-func (s *fakeStore) DeleteCloudflareBest(tag string) error {
-	s.access.Lock()
-	defer s.access.Unlock()
-	s.deletes++
-	delete(s.saved, tag)
-	return nil
-}
-
 // selection returns the saved selection for tag, like a reader would.
 func (s *fakeStore) selection(tag string) *adapter.CloudflareBestSelection {
 	s.access.Lock()
@@ -61,10 +52,10 @@ func (s *fakeStore) selection(tag string) *adapter.CloudflareBestSelection {
 	return s.saved[tag]
 }
 
-func (s *fakeStore) counts() (loads, stores, deletes int) {
+func (s *fakeStore) counts() (loads, stores int) {
 	s.access.Lock()
 	defer s.access.Unlock()
-	return s.loads, s.stores, s.deletes
+	return s.loads, s.stores
 }
 
 func savedSelection(addr string) *adapter.CloudflareBestSelection {
@@ -94,7 +85,7 @@ func TestTesterLoadsSavedBestIP(t *testing.T) {
 	// The first round replaces it, in memory and in the store.
 	tester.Start()
 	require.Eventually(t, func() bool {
-		_, stores, _ := store.counts()
+		_, stores := store.counts()
 		return stores == 1
 	}, 5*time.Second, 10*time.Millisecond)
 	best = tester.Best()
@@ -104,10 +95,9 @@ func TestTesterLoadsSavedBestIP(t *testing.T) {
 	require.Equal(t, best.Speed, stored.Speed)
 	require.WithinDuration(t, time.Now(), stored.Time, 5*time.Second)
 	require.False(t, best.At.IsZero())
-	loads, stores, deletes := store.counts()
+	loads, stores := store.counts()
 	require.Equal(t, 1, loads)
 	require.Equal(t, 1, stores)
-	require.Zero(t, deletes)
 }
 
 func TestTesterIgnoresSavedBestIPOutsideRanges(t *testing.T) {
@@ -115,9 +105,8 @@ func TestTesterIgnoresSavedBestIPOutsideRanges(t *testing.T) {
 	tester := newTestTester(t, &fakeDialer{}, testTesterOptions(), testBlocks...)
 	tester.Load(store)
 	require.Nil(t, tester.Best())
-	_, stores, deletes := store.counts()
+	_, stores := store.counts()
 	require.Zero(t, stores)
-	require.Zero(t, deletes)
 }
 
 func TestTesterWithoutStore(t *testing.T) {
@@ -178,45 +167,9 @@ func TestTesterAutoRefreshDisabled(t *testing.T) {
 
 		require.True(t, tester.Refresh())
 		require.Eventually(t, func() bool { return dialer.dialCount() >= perRound }, 5*time.Second, 10*time.Millisecond)
-		_, stores, _ := store.counts()
+		_, stores := store.counts()
 		require.Equal(t, 1, stores, "the manual refresh replaces the saved result")
 	})
-
-	t.Run("drop deletes the saved copy and requests nothing", func(t *testing.T) {
-		dialer := &fakeDialer{}
-		store := newFakeStore(savedSelection("104.16.0.7"))
-		tester := newTestTester(t, dialer, newOptions(), testBlocks...)
-		tester.Load(store)
-		tester.Start()
-		sel := tester.Best()
-		for range MaxConsecutiveFailures {
-			tester.RecordFailure(sel)
-		}
-		require.Nil(t, tester.Best())
-		_, stores, deletes := store.counts()
-		require.Zero(t, stores)
-		require.Equal(t, 1, deletes)
-		require.Nil(t, store.selection(storeKey))
-		time.Sleep(100 * time.Millisecond)
-		require.Zero(t, dialer.dialCount(), "no automatic round after a drop")
-	})
-}
-
-func TestTesterDropDeletesSavedCopyWithAutoRefresh(t *testing.T) {
-	store := newFakeStore()
-	dialer := &fakeDialer{}
-	tester := newTestTester(t, dialer, testTesterOptions(), testBlocks...)
-	tester.Load(store)
-	tester.Start()
-	sel := bestOf(t, tester)
-	for range MaxConsecutiveFailures {
-		tester.RecordFailure(sel)
-	}
-	_, stores, deletes := store.counts()
-	require.Equal(t, 1, stores)
-	require.Equal(t, 1, deletes)
-	require.Nil(t, store.selection(storeKey))
-	require.Equal(t, "best ip dropped after failed connections", tester.Status().LastError)
 }
 
 func TestTesterRefresh(t *testing.T) {

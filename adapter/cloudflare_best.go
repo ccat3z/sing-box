@@ -44,11 +44,11 @@ type CloudflareBestStatus struct {
 }
 
 // CloudflareBestStore keeps the best IP across restarts. It is the part of
-// CacheFile the cloudflare-best service depends on.
+// CacheFile the cloudflare-best service depends on. There is no delete: the
+// best IP is only ever replaced by a later round.
 type CloudflareBestStore interface {
 	LoadCloudflareBest(tag string) *CloudflareBestSelection
 	StoreCloudflareBest(tag string, selection *CloudflareBestSelection) error
-	DeleteCloudflareBest(tag string) error
 }
 
 // CloudflareBestController is a cloudflare-best outbound as the daemon drives

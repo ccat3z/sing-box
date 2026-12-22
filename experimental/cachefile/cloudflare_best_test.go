@@ -57,9 +57,6 @@ func TestCloudflareBestSelection(t *testing.T) {
 	cacheFile = openCacheFile(t, ctx, option.CacheFileOptions{})
 	requireSameSelection(t, saved, cacheFile.LoadCloudflareBest("cf-best"))
 
-	require.NoError(t, cacheFile.DeleteCloudflareBest("cf-best"))
-	require.Nil(t, cacheFile.LoadCloudflareBest("cf-best"))
-
 	// bbolt allows one writer per file, as in a running box.
 	require.NoError(t, cacheFile.Close())
 
@@ -72,5 +69,4 @@ func TestCloudflareBestSelection(t *testing.T) {
 	// No tag: nothing to key on, and no empty bbolt key.
 	require.Nil(t, named.LoadCloudflareBest(""))
 	require.NoError(t, named.StoreCloudflareBest("", saved))
-	require.NoError(t, named.DeleteCloudflareBest(""))
 }

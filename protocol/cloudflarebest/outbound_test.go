@@ -206,7 +206,7 @@ func TestOutboundPacketConnectionsAreNotRewritten(t *testing.T) {
 	require.Empty(t, dialer.destinations())
 }
 
-func TestOutboundBestDialFailure(t *testing.T) {
+func TestOutboundBestDialFailureFailsAndKeepsBest(t *testing.T) {
 	dialer := &fakeDialer{dial: func(_ context.Context, destination M.Socksaddr) (net.Conn, error) {
 		if destination.Addr == testBest {
 			return nil, errors.New("unreachable")
@@ -214,58 +214,41 @@ func TestOutboundBestDialFailure(t *testing.T) {
 		return pipeDial(context.Background(), destination)
 	}}
 	o := newTestOutbound(t, dialer)
-	sel := selectBest(t, o)
+	selectBest(t, o)
 
-	// While the best IP fails, every connection falls back to the original destination.
-	for range cfbest.MaxConsecutiveFailures {
-		conn, err := o.DialContext(context.Background(), "tcp", site443)
-		require.NoError(t, err)
-		require.NoError(t, conn.Close())
+	// While the best IP fails, every connection fails: there is no fallback to
+	// the original destination. However many fail in a row, the best IP is never
+	// dropped: a failure may be the local network, not the IP, and the next
+	// round replaces it.
+	for range 10 {
+		dialer.access.Lock()
+		dialer.dialed = nil
+		dialer.access.Unlock()
+		_, err := o.DialContext(context.Background(), "tcp", site443)
+		require.ErrorContains(t, err, "unreachable")
+		require.Equal(t, []M.Socksaddr{M.SocksaddrFrom(testBest, 443)}, dialer.destinations(), "only the best IP is dialed")
+		require.NotNil(t, o.tester.Best())
+		require.Equal(t, testBest, o.tester.Best().Addr)
+		require.Empty(t, o.tester.Status().LastError)
 	}
-	require.Len(t, dialer.destinations(), 2*cfbest.MaxConsecutiveFailures)
-	require.Nil(t, o.tester.Best(), "the best IP is dropped after cfbest.MaxConsecutiveFailures")
 
-	// Dropped: the next connection goes straight to the original destination.
+	// A parallel dial through the best IP fails the same way.
+	dialer.access.Lock()
+	dialer.dialed = nil
+	dialer.access.Unlock()
+	_, err := o.DialParallel(context.Background(), "tcp", site443, []netip.Addr{netip.MustParseAddr("104.16.1.1")})
+	require.ErrorContains(t, err, "unreachable")
+	require.Equal(t, []M.Socksaddr{M.SocksaddrFrom(testBest, 443)}, dialer.destinations())
+
+	// Once it works again the connection goes through.
+	dialer.dial = pipeDial
 	conn, err := o.DialContext(context.Background(), "tcp", site443)
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
-	require.Len(t, dialer.destinations(), 2*cfbest.MaxConsecutiveFailures+1)
-
-	// Failures are counted per selection: a stale selection cannot drop a new one.
-	o.tester.SetBest(&cfbest.Selection{Addr: netip.MustParseAddr("104.16.0.9")})
-	for range cfbest.MaxConsecutiveFailures {
-		o.tester.RecordFailure(sel)
-	}
-	require.NotNil(t, o.tester.Best())
+	require.Len(t, dialer.destinations(), 2)
 }
 
-func TestOutboundBestDialSuccessResetsFailures(t *testing.T) {
-	dialer := &fakeDialer{}
-	var fail bool
-	dialer.dial = func(_ context.Context, destination M.Socksaddr) (net.Conn, error) {
-		if destination.Addr == testBest && fail {
-			return nil, errors.New("unreachable")
-		}
-		return pipeDial(context.Background(), destination)
-	}
-	o := newTestOutbound(t, dialer)
-	selectBest(t, o)
-
-	for range 2 {
-		for range cfbest.MaxConsecutiveFailures - 1 {
-			fail = true
-			_, err := o.DialContext(context.Background(), "tcp", site443)
-			require.NoError(t, err)
-		}
-		fail = false
-		conn, err := o.DialContext(context.Background(), "tcp", site443)
-		require.NoError(t, err)
-		require.NoError(t, conn.Close())
-	}
-	require.NotNil(t, o.tester.Best(), "a success in between keeps the best IP")
-}
-
-func TestOutboundCancelledDialIsNotAFailure(t *testing.T) {
+func TestOutboundCancelledDial(t *testing.T) {
 	dialer := &fakeDialer{dial: func(ctx context.Context, _ M.Socksaddr) (net.Conn, error) {
 		return nil, ctx.Err()
 	}}
@@ -276,7 +259,6 @@ func TestOutboundCancelledDialIsNotAFailure(t *testing.T) {
 	cancel()
 	_, err := o.DialContext(ctx, "tcp", site443)
 	require.ErrorIs(t, err, context.Canceled)
-	require.Equal(t, []M.Socksaddr{M.SocksaddrFrom(testBest, 443)}, dialer.destinations(), "no fallback is attempted for a client that went away")
+	require.Equal(t, []M.Socksaddr{M.SocksaddrFrom(testBest, 443)}, dialer.destinations())
 	require.NotNil(t, o.tester.Best())
-	require.Zero(t, o.tester.Best().Failures())
 }

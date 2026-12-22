@@ -53,16 +53,3 @@ func (c *CacheFile) StoreCloudflareBest(tag string, selection *adapter.Cloudflar
 		return bucket.Put([]byte(tag), content)
 	})
 }
-
-func (c *CacheFile) DeleteCloudflareBest(tag string) error {
-	if tag == "" {
-		return nil
-	}
-	return c.batch(func(t *bbolt.Tx) error {
-		bucket := c.bucket(t, bucketCloudflareBest)
-		if bucket == nil {
-			return nil
-		}
-		return bucket.Delete([]byte(tag))
-	})
-}

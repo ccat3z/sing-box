@@ -95,7 +95,7 @@ func (o *Outbound) DialContext(ctx context.Context, network string, destination 
 	sel := o.bestFor(network, destination)
 	ctx = o.prepareContext(ctx, network, destination, sel)
 	if sel != nil {
-		return o.dialBest(ctx, network, destination, sel)
+		return o.dialBest(ctx, network, sel)
 	}
 	return o.dialer.DialContext(ctx, network, destination)
 }
@@ -122,7 +122,7 @@ func (o *Outbound) dialParallel(ctx context.Context, network string, destination
 	sel := o.bestFor(network, destination)
 	ctx = o.prepareContext(ctx, network, destination, sel)
 	if sel != nil {
-		return o.dialBest(ctx, network, destination, sel)
+		return o.dialBest(ctx, network, sel)
 	}
 	return dialer.DialParallelNetwork(ctx, o.dialer, network, destination, destinationAddresses, len(destinationAddresses) > 0 && destinationAddresses[0].Is6(), networkStrategy, networkType, fallbackNetworkType, fallbackDelay)
 }
@@ -165,17 +165,14 @@ func (o *Outbound) bestFor(network string, destination M.Socksaddr) *cfbest.Sele
 	return o.tester.Best()
 }
 
-func (o *Outbound) dialBest(ctx context.Context, network string, destination M.Socksaddr, sel *cfbest.Selection) (net.Conn, error) {
+// dialBest dials the best IP. When that fails the connection fails: there is no
+// fallback to the original destination, and the selection is not dropped
+// either — a failed dial may be the local network flapping, and a later round
+// replaces the best IP.
+func (o *Outbound) dialBest(ctx context.Context, network string, sel *cfbest.Selection) (net.Conn, error) {
 	conn, err := o.dialer.DialContext(ctx, network, M.SocksaddrFrom(sel.Addr, cfbest.RewritePort))
-	if err == nil {
-		o.tester.RecordSuccess(sel)
-		return conn, nil
+	if err != nil {
+		o.logger.DebugContext(ctx, "best ip ", sel.Addr, " unavailable: ", err)
 	}
-	if ctx.Err() != nil {
-		// The client went away; that says nothing about the best IP.
-		return nil, err
-	}
-	o.logger.DebugContext(ctx, "best ip ", sel.Addr, " unavailable: ", err, ", falling back to ", destination)
-	o.tester.RecordFailure(sel)
-	return o.dialer.DialContext(ctx, network, destination)
+	return conn, err
 }

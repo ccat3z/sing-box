@@ -52,12 +52,9 @@ const (
 	progressSteps = 10
 
 	// retestGap is the minimum distance between two rounds (except the first),
-	// so interface flapping, oom-killer resets or a dead best IP cannot start a
-	// storm of download tests.
+	// so interface flapping or oom-killer resets cannot start a storm of
+	// download tests.
 	retestGap = time.Minute
-	// MaxConsecutiveFailures is how many dials to the best IP may fail in a row
-	// before it is dropped.
-	MaxConsecutiveFailures = 3
 )
 
 type TesterOptions struct {
@@ -74,9 +71,9 @@ type TesterOptions struct {
 	interval         time.Duration
 	idleTimeout      time.Duration
 	retestGap        time.Duration
-	// autoRefreshDisabled turns off every automatic round: the periodic, the
-	// interface-change and the after-drop ones. Only the startup round (when
-	// nothing is saved) and Refresh() test then.
+	// autoRefreshDisabled turns off every automatic round: the periodic and the
+	// interface-change ones. Only the startup round (when nothing is saved) and
+	// Refresh() test then.
 	autoRefreshDisabled bool
 }
 
@@ -173,21 +170,15 @@ func NewTesterOptions(options *option.CloudflareBestServiceOptions) (TesterOptio
 // one entry, whatever the service or the outbounds are called.
 const storeKey = C.TypeCloudflareBest
 
-// Selection is the best IP of the last finished speed test round. Never copy
-// one by value: it counts the failed dials.
+// Selection is the best IP of the last finished speed test round. It is never
+// dropped on its own: a dial to it that fails fails the connection, and the
+// next round replaces it.
 type Selection struct {
 	Addr  netip.Addr
 	At    time.Time
 	Delay time.Duration
 	Speed float64
 	Colo  string
-
-	failures atomic.Int32
-}
-
-// Failures is how many dials to the best IP failed in a row.
-func (s *Selection) Failures() int32 {
-	return s.failures.Load()
 }
 
 func (s *Selection) Record() *adapter.CloudflareBestSelection {
@@ -533,8 +524,8 @@ func (t *Tester) Touch() {
 // InterfaceUpdated is called after a network change. The connection manager has
 // already closed the probe connections, so the round in flight describes the old
 // network: cancel it and run a new one. The previous best IP stays in use until
-// the new round finishes; if it does not work on the new network, dial failures
-// drop it.
+// the new round finishes; while it does not work on the new network, connections
+// to it fail.
 func (t *Tester) InterfaceUpdated() {
 	if t.closed.Load() || !t.started.Load() {
 		return
@@ -863,40 +854,6 @@ func (t *Tester) publish(best *Selection) {
 	}
 	t.lastError.Store("")
 	t.notify()
-}
-
-// RecordFailure counts a failed dial to sel and drops it after
-// MaxConsecutiveFailures in a row, from every outbound sharing the tester.
-func (t *Tester) RecordFailure(sel *Selection) {
-	if sel.failures.Add(1) != MaxConsecutiveFailures {
-		return
-	}
-	t.storeAccess.Lock()
-	dropped := t.best.CompareAndSwap(sel, nil)
-	store := t.store
-	t.storeAccess.Unlock()
-	if !dropped {
-		return
-	}
-	// The saved copy goes with it, so the next start tests again instead of
-	// trying an IP that just failed three times.
-	if store != nil {
-		if err := store.DeleteCloudflareBest(storeKey); err != nil {
-			t.logger.Warn("delete best ip: ", err)
-		}
-	}
-	t.lastError.Store("best ip dropped after failed connections")
-	t.notify()
-	t.logger.Warn("best ip ", sel.Addr, " failed ", MaxConsecutiveFailures, " times in a row, dropped")
-	if t.autoRefresh() {
-		t.request()
-	}
-}
-
-func (t *Tester) RecordSuccess(sel *Selection) {
-	if sel.failures.Load() != 0 {
-		sel.failures.Store(0)
-	}
 }
 
 func describeSpeed(speed float64) string {
