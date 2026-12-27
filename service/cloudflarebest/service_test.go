@@ -143,7 +143,7 @@ func newTestService(t *testing.T, ctx context.Context, dialer N.Dialer) *Service
 	newService := &Service{
 		Adapter: boxService.NewAdapter("cloudflare-best", "cf"),
 		ctx:     ctx,
-		tester:  NewTester(ctx, log.NewNOPFactory().Logger(), dialer, options, prefixes, nil),
+		tester:  NewTester(ctx, log.NewNOPFactory().Logger(), dialer, options, prefixes, nil, nil),
 	}
 	t.Cleanup(func() {
 		newService.Close()
@@ -200,6 +200,27 @@ func TestNewService(t *testing.T) {
 		require.ErrorContains(t, err, "missing outbound manager")
 		require.Nil(t, created)
 	})
+}
+
+// fakeNetworkManager is the network manager as NewService sees it: it asks for
+// the Wi-Fi state, and with a detour nothing else is asked of it.
+type fakeNetworkManager struct {
+	adapter.NetworkManager
+	required bool
+}
+
+func (m *fakeNetworkManager) RequireWIFIState() { m.required = true }
+
+func TestNewServiceRequiresWIFIState(t *testing.T) {
+	ctx := registerOutbounds(service.ContextWithDefaultRegistry(context.Background()), map[string]adapter.Outbound{"probe": newRecordingOutbound("probe")})
+	network := &fakeNetworkManager{}
+	service.MustRegister[adapter.NetworkManager](ctx, network)
+
+	created, err := NewService(ctx, log.NewNOPFactory().Logger(), "0", testServiceOptions("probe"))
+	require.NoError(t, err)
+	t.Cleanup(func() { created.Close() })
+	require.True(t, network.required, "the best IP is kept per Wi-Fi, which takes the Wi-Fi state")
+	require.Same(t, network, created.(*Service).tester.network)
 }
 
 func TestServiceDetour(t *testing.T) {

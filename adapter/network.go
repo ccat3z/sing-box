@@ -34,6 +34,10 @@ type NetworkManager interface {
 	NeedWIFIState() bool
 	WIFIState() WIFIState
 	UpdateWIFIState(ctx context.Context)
+	// RequireWIFIState makes the manager read the Wi-Fi state for a component
+	// that needs it outside the rules. It must be called before the start, like
+	// a rule needing it.
+	RequireWIFIState()
 	ResetNetwork(ctx context.Context)
 }
 

@@ -105,3 +105,10 @@ func TestResetNetworkWithoutServiceManager(t *testing.T) {
 	require.NotPanics(t, func() { manager.ResetNetwork(context.Background()) })
 	require.Equal(t, 1, outbound)
 }
+
+func TestRequireWIFIState(t *testing.T) {
+	manager := &NetworkManager{}
+	require.False(t, manager.NeedWIFIState())
+	manager.RequireWIFIState()
+	require.True(t, manager.NeedWIFIState(), "what the apps ask before they request the location permission")
+}

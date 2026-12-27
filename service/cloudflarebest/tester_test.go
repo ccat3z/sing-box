@@ -22,7 +22,7 @@ var testBlocks = []string{"104.16.0.0/24", "104.16.1.0/24", "104.16.2.0/24"}
 
 func newTestTester(t *testing.T, dialer *fakeDialer, options TesterOptions, lines ...string) *Tester {
 	t.Helper()
-	tester := NewTester(context.Background(), testLogger(), dialer, options, mustPrefixes(t, lines...), nil)
+	tester := NewTester(context.Background(), testLogger(), dialer, options, mustPrefixes(t, lines...), nil, nil)
 	t.Cleanup(func() {
 		tester.Close()
 	})

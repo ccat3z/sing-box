@@ -58,11 +58,18 @@ func NewService(ctx context.Context, logger log.ContextLogger, tag string, optio
 	if err != nil {
 		return nil, err
 	}
+	// The best IP is kept per Wi-Fi, so the network manager has to read the
+	// Wi-Fi state for this service, as for a rule needing it: the apps ask for
+	// the location permission when it does.
+	network := service.FromContext[adapter.NetworkManager](ctx)
+	if network != nil {
+		network.RequireWIFIState()
+	}
 	newService := &Service{
 		Adapter: boxService.NewAdapter(C.TypeCloudflareBest, tag),
 		ctx:     ctx,
 		dialer:  probeDialer,
-		tester:  NewTester(ctx, logger, probeDialer, config, prefixes, service.FromContext[pause.Manager](ctx)),
+		tester:  NewTester(ctx, logger, probeDialer, config, prefixes, service.FromContext[pause.Manager](ctx), network),
 	}
 	service.MustRegister[*Service](ctx, newService)
 	return newService, nil

@@ -108,7 +108,7 @@ func newTestOutbound(t *testing.T, dialer *fakeDialer) *Outbound {
 	})
 	require.NoError(t, err)
 	tester := cfbest.NewTester(context.Background(), log.NewNOPFactory().Logger(), dialer, options,
-		[]netip.Prefix{netip.MustParsePrefix("104.16.0.0/24")}, nil)
+		[]netip.Prefix{netip.MustParsePrefix("104.16.0.0/24")}, nil, nil)
 	t.Cleanup(func() {
 		require.NoError(t, tester.Close())
 	})

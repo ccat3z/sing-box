@@ -457,6 +457,10 @@ func (r *NetworkManager) NeedWIFIState() bool {
 	return r.needWIFIState
 }
 
+func (r *NetworkManager) RequireWIFIState() {
+	r.needWIFIState = true
+}
+
 func (r *NetworkManager) WIFIState() adapter.WIFIState {
 	r.stateAccess.RLock()
 	defer r.stateAccess.RUnlock()
