@@ -168,13 +168,18 @@ func NewTesterOptions(options *option.CloudflareBestServiceOptions) (TesterOptio
 
 // storeKey is the cache key of the last best IP: there is one speed test, so
 // one entry, whatever the service or the outbounds are called. It is what a
-// start uses and what a Wi-Fi never tested before keeps; networkStoreKey has
-// the best IP measured on each Wi-Fi.
+// start uses and what a network never tested before keeps; networkStoreKey has
+// the best IP measured on each network.
 const storeKey = C.TypeCloudflareBest
 
-// networkStoreKey is the cache key of the best IP measured on Wi-Fi bssid.
-func networkStoreKey(bssid string) string {
-	return storeKey + "/" + bssid
+// cellularNetwork is the network of a round measured on mobile data: a Wi-Fi
+// is named by its BSSID, which is a MAC address, so this cannot collide.
+const cellularNetwork = "cellular"
+
+// networkStoreKey is the cache key of the best IP measured on network, the
+// BSSID of a Wi-Fi or cellularNetwork.
+func networkStoreKey(network string) string {
+	return storeKey + "/" + network
 }
 
 // Selection is the best IP of the last finished speed test round. It is never
@@ -186,13 +191,13 @@ type Selection struct {
 	Delay time.Duration
 	Speed float64
 	Colo  string
-	// BSSID is the Wi-Fi the round ran on, "" when the device was not on one
-	// or the box cannot tell.
-	BSSID string
+	// Network is the network the round ran on: the BSSID of the Wi-Fi,
+	// cellularNetwork on mobile data, "" when the box cannot tell.
+	Network string
 }
 
 func (s *Selection) Record() *adapter.CloudflareBestSelection {
-	return &adapter.CloudflareBestSelection{Addr: s.Addr, Delay: s.Delay, Speed: s.Speed, Colo: s.Colo, Time: s.At, BSSID: s.BSSID}
+	return &adapter.CloudflareBestSelection{Addr: s.Addr, Delay: s.Delay, Speed: s.Speed, Colo: s.Colo, Time: s.At, Network: s.Network}
 }
 
 type rankEntry struct {
@@ -213,8 +218,8 @@ type Tester struct {
 	prefixes []netip.Prefix
 	// rootPool overrides the box's certificate store for the download test.
 	rootPool *x509.CertPool
-	// network tells which Wi-Fi the device is on; nil when the box has no
-	// network manager, and then no round is attached to a Wi-Fi.
+	// network tells which network the device is on; nil when the box has no
+	// network manager, and then no round is attached to one.
 	network adapter.NetworkManager
 	// store keeps the best IP across restarts; nil when the box has no cache file.
 	store       adapter.CloudflareBestStore
@@ -274,7 +279,7 @@ func NewTester(ctx context.Context, logger log.ContextLogger, dialer N.Dialer, o
 
 // Start runs the first round. It never blocks. With automatic tests off and a
 // saved best IP, there is nothing to run until Refresh(); only the best IP of
-// the current Wi-Fi is switched to, if it was tested before. A round switches
+// the current network is switched to, if it was tested before. A round switches
 // too, before it measures.
 func (t *Tester) Start() {
 	if t.closed.Load() || t.started.Swap(true) {
@@ -282,7 +287,7 @@ func (t *Tester) Start() {
 	}
 	t.lastActive.Store(time.Now())
 	if !t.autoRefresh() && t.best.Load() != nil {
-		// Reading the Wi-Fi state asks the platform, so not on the caller's goroutine.
+		// Reading the network asks the platform, so not on the caller's goroutine.
 		go t.applyNetwork()
 		return
 	}
@@ -309,9 +314,9 @@ func (t *Tester) Load(store adapter.CloudflareBestStore) {
 		t.logger.Debug("saved best ip ", saved.Addr, " is outside the configured ranges, ignored")
 		return
 	}
-	t.best.Store(&Selection{Addr: saved.Addr, At: saved.Time, Delay: saved.Delay, Speed: saved.Speed, Colo: saved.Colo, BSSID: saved.BSSID})
+	t.best.Store(&Selection{Addr: saved.Addr, At: saved.Time, Delay: saved.Delay, Speed: saved.Speed, Colo: saved.Colo, Network: saved.Network})
 	t.logger.Info("loaded best ip ", saved.Addr, " (", describeSpeed(saved.Speed), ", colo ", describeColo(saved.Colo),
-		", selected ", time.Since(saved.Time).Round(time.Second), " ago) from cache", describeWiFi(saved.BSSID))
+		", selected ", time.Since(saved.Time).Round(time.Second), " ago) from cache", describeNetwork(saved.Network))
 	t.notify()
 }
 
@@ -321,44 +326,49 @@ func (t *Tester) inRanges(addr netip.Addr) bool {
 	})
 }
 
-// currentBSSID is the BSSID of the Wi-Fi the device is on, "" when it is not
-// on one or the box cannot tell.
-func (t *Tester) currentBSSID() string {
+// currentNetwork is the network the device is on, as the saved results are
+// keyed: the BSSID of its Wi-Fi, cellularNetwork when the default interface is
+// mobile data (whatever the Wi-Fi state says: the probes take the default
+// interface), "" when there is no telling, like on a wired network.
+func (t *Tester) currentNetwork() string {
 	if t.network == nil {
 		return ""
 	}
-	// Read it rather than trust the last value: nothing else may have asked
-	// since the device moved to another Wi-Fi.
+	// Read the Wi-Fi state rather than trust the last value: nothing else may
+	// have asked since the device moved to another Wi-Fi.
 	t.network.UpdateWIFIState(t.ctx)
+	if iface := t.network.DefaultNetworkInterface(); iface != nil && iface.Type == C.InterfaceTypeCellular {
+		return cellularNetwork
+	}
 	return t.network.WIFIState().BSSID
 }
 
-// applyNetwork makes the best IP the one measured on the current Wi-Fi, when
+// applyNetwork makes the best IP the one measured on the current network, when
 // the test ran there before and the one in use was measured elsewhere. On a
-// Wi-Fi never tested the best IP in use stays, until a round measures it. It
+// network never tested the best IP in use stays, until a round measures it. It
 // reports whether it switched.
 func (t *Tester) applyNetwork() bool {
-	bssid := t.currentBSSID()
-	if bssid == "" {
+	network := t.currentNetwork()
+	if network == "" {
 		return false
 	}
 	t.storeAccess.Lock()
 	store := t.store
 	best := t.best.Load()
-	if store == nil || (best != nil && best.BSSID == bssid) {
+	if store == nil || (best != nil && best.Network == network) {
 		t.storeAccess.Unlock()
 		return false
 	}
-	saved := store.LoadCloudflareBest(networkStoreKey(bssid))
+	saved := store.LoadCloudflareBest(networkStoreKey(network))
 	if saved == nil || !t.inRanges(saved.Addr) || (best != nil && best.Addr == saved.Addr) {
 		t.storeAccess.Unlock()
 		return false
 	}
-	selection := &Selection{Addr: saved.Addr, At: saved.Time, Delay: saved.Delay, Speed: saved.Speed, Colo: saved.Colo, BSSID: bssid}
+	selection := &Selection{Addr: saved.Addr, At: saved.Time, Delay: saved.Delay, Speed: saved.Speed, Colo: saved.Colo, Network: network}
 	t.best.Store(selection)
 	t.storeAccess.Unlock()
 	t.logger.Info("switched to the best ip ", saved.Addr, " (", describeSpeed(saved.Speed), ", colo ", describeColo(saved.Colo),
-		", selected ", time.Since(saved.Time).Round(time.Second), " ago) saved for wifi ", bssid)
+		", selected ", time.Since(saved.Time).Round(time.Second), " ago) saved for ", networkName(network))
 	t.notify()
 	return true
 }
@@ -587,8 +597,8 @@ func (t *Tester) Touch() {
 }
 
 // InterfaceUpdated is called after a network change, and the network manager has
-// read the Wi-Fi state just before. A Wi-Fi tested before gets its own best IP
-// back at once. The connection manager has already closed the probe
+// read the Wi-Fi state just before. A network tested before gets its own best
+// IP back at once. The connection manager has already closed the probe
 // connections, so the round in flight describes the old network: cancel it and
 // run a new one. Otherwise the previous best IP stays in use until the new round
 // finishes; while it does not work on the new network, connections to it fail.
@@ -760,9 +770,9 @@ func (t *Tester) runRound() {
 
 func (t *Tester) run(ctx context.Context, generation uint64, start time.Time) {
 	// The round describes the network it began on: the device may have moved
-	// to another Wi-Fi while it ran, which is then an interface update's to
-	// sort out, not this round's.
-	bssid := t.currentBSSID()
+	// to another one while it ran, which is then an interface update's to sort
+	// out, not this round's.
+	network := t.currentNetwork()
 	candidates, err := expandPrefixes(t.prefixes, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	if err != nil {
 		t.logger.Error(err)
@@ -827,14 +837,14 @@ func (t *Tester) run(ctx context.Context, generation uint64, start time.Time) {
 	if len(ranked) == 0 {
 		return
 	}
-	best := &Selection{Addr: ranked[0].addr, Delay: ranked[0].delay, Speed: ranked[0].speed, Colo: ranked[0].colo, BSSID: bssid}
+	best := &Selection{Addr: ranked[0].addr, Delay: ranked[0].delay, Speed: ranked[0].speed, Colo: ranked[0].colo, Network: network}
 	if !t.publish(best, generation) {
 		t.logger.Debug("network changed during the speed test, result discarded")
 		return
 	}
 	t.logger.Info("selected ", best.Addr, " (delay ", best.Delay.Round(time.Microsecond), ", ",
 		describeSpeed(best.Speed), ", colo ", describeColo(best.Colo), ", ", len(candidates), " candidates in ", time.Since(start).Round(time.Second), ")",
-		describeWiFi(best.BSSID))
+		describeNetwork(best.Network))
 	for _, entry := range ranked[:min(10, len(ranked))] {
 		t.logger.Debug("  ", entry.addr, " delay ", entry.delay.Round(time.Microsecond), " ", describeSpeed(entry.speed), " colo ", describeColo(entry.colo))
 	}
@@ -912,7 +922,7 @@ func (t *Tester) downloadBatch(ctx context.Context, batch []rankEntry, options d
 }
 
 // publish makes best the best IP, saves it for the next start and, when it was
-// measured on a Wi-Fi, for that Wi-Fi, and tells the apps. It reports false
+// measured on a network, for that network, and tells the apps. It reports false
 // when the network changed while the round ran: the result describes the old
 // one.
 func (t *Tester) publish(best *Selection, generation uint64) bool {
@@ -931,8 +941,8 @@ func (t *Tester) publish(best *Selection, generation uint64) bool {
 	var err error
 	if t.store != nil {
 		record := best.Record()
-		if best.BSSID != "" {
-			err = t.store.StoreCloudflareBest(networkStoreKey(best.BSSID), record)
+		if best.Network != "" {
+			err = t.store.StoreCloudflareBest(networkStoreKey(best.Network), record)
 		}
 		if err == nil {
 			err = t.store.StoreCloudflareBest(storeKey, record)
@@ -947,12 +957,20 @@ func (t *Tester) publish(best *Selection, generation uint64) bool {
 	return true
 }
 
-// describeWiFi names the Wi-Fi a line is about, nothing when there was none.
-func describeWiFi(bssid string) string {
-	if bssid == "" {
+// networkName is the network of a line: "wifi <bssid>" or "mobile data".
+func networkName(network string) string {
+	if network == cellularNetwork {
+		return "mobile data"
+	}
+	return "wifi " + network
+}
+
+// describeNetwork is ` on <network>` for a line, nothing when there was none.
+func describeNetwork(network string) string {
+	if network == "" {
 		return ""
 	}
-	return " on wifi " + bssid
+	return " on " + networkName(network)
 }
 
 func describeSpeed(speed float64) string {

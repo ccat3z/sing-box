@@ -86,16 +86,17 @@ restart uses it from the first connection on instead of waiting for
 the first round. It stays there until a later round replaces it. Without a cache file nothing is kept (the Android
 and Apple apps always have one). A saved IP outside `ranges` is ignored.
 
-The best IP is kept **per Wi-Fi**: a round on Wi-Fi `aa:bb:cc:dd:ee:ff` saves its result
-for that BSSID, next to the last one measured. When the device is on a Wi-Fi the test ran
-on before, that Wi-Fi's best IP is used at once — at start, after a network interface
-change, and before every round; on a Wi-Fi never tested, the best IP in use stays until
-a round has measured it. Off Wi-Fi (mobile data, a wired network, or a platform that
-cannot read the Wi-Fi state) there is one best IP, the last one measured. To tell the
-Wi-Fis apart the service needs the Wi-Fi state, as a rule with `wifi_ssid` or
-`wifi_bssid` does: **the Android app asks for the location permission** (the background
-one on Android 10 and later). Moving between the access points of one network is not an
-interface change; the next round, or the first connection after an idle period, notices it.
+The best IP is kept **per network**: a round on Wi-Fi `aa:bb:cc:dd:ee:ff` saves its
+result for that BSSID, a round on mobile data saves it for `cellular`, next to the last
+one measured. When the device is on a network the test ran on before, that network's
+best IP is used at once — at start, after a network interface change, and before every
+round; on a network never tested, the best IP in use stays until a round has measured
+it. With neither (a wired network, or a platform that cannot read the Wi-Fi state) there
+is one best IP, the last one measured. To tell the networks apart the service needs the
+Wi-Fi state, as a rule with `wifi_ssid` or `wifi_bssid` does: **the Android app asks for
+the location permission** (the background one on Android 10 and later). Moving between
+the access points of one Wi-Fi is not an interface change; the next round, or the first
+connection after an idle period, notices it.
 
 The probes use this service's dial fields, so they leave the device the way a `direct`
 outbound's connections do; see [Dial Fields](#dial-fields) for `detour`. With a `tun`

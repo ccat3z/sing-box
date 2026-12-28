@@ -7,15 +7,16 @@ import (
 
 // CloudflareBestSelection is the best IP of a cloudflare-best speed test round:
 // what the outbound keeps across restarts and what it reports as its status.
-// BSSID is the Wi-Fi the round ran on, empty when the device was not on one or
-// the box cannot tell; the speed test keeps one selection per Wi-Fi.
+// Network is the network the round ran on, the name the speed test keys its
+// saved results by: the BSSID of the Wi-Fi, "cellular" on mobile data, empty
+// when the box cannot tell. The speed test keeps one selection per network.
 type CloudflareBestSelection struct {
-	Addr  netip.Addr    `json:"addr"`
-	Delay time.Duration `json:"delay"`
-	Speed float64       `json:"speed"`
-	Colo  string        `json:"colo"`
-	Time  time.Time     `json:"time"`
-	BSSID string        `json:"bssid,omitempty"`
+	Addr    netip.Addr    `json:"addr"`
+	Delay   time.Duration `json:"delay"`
+	Speed   float64       `json:"speed"`
+	Colo    string        `json:"colo"`
+	Time    time.Time     `json:"time"`
+	Network string        `json:"network,omitempty"`
 }
 
 // The stages of a speed test round, as CloudflareBestProgress.Stage names them.
